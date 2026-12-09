@@ -13,6 +13,11 @@ namespace norflash {
         int transfer(const uint8_t* tx, uint8_t* rx, size_t len) override {
             tx_log.assign(tx, tx + len);
             transfer_count++;
+            if (rx) {                                   // ← 新增：把预设响应回填给 rx
+                for (size_t i = 0; i < len && i < rx_data.size(); i++) {
+                    rx[i] = rx_data[i];
+                }
+            }
             return 0;
         }
 
@@ -22,6 +27,7 @@ namespace norflash {
 
         // —— 供测试断言用的记录字段 ——
         std::vector<uint8_t> tx_log;
+        std::vector<uint8_t> rx_data;
         int transfer_count = 0;
         bool cs_state = false;
         uint32_t speed = 0;

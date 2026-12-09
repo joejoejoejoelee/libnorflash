@@ -4,15 +4,20 @@ project(libnorflash VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+find_package(Threads REQUIRED)
+
 enable_testing()
 
-add_executable(test_minimal tests/test_minimal.cpp)
-add_executable(test_mock tests/test_mock.cpp)
-add_executable(test_chip tests/test_chip.cpp)
-target_include_directories(test_minimal PRIVATE include)
-target_include_directories(test_mock PRIVATE include backend)
-target_include_directories(test_chip PRIVATE include backend)
+add_library(norflash src/norflash.cpp)
+target_include_directories(norflash PUBLIC include)   # PUBLIC = 链接它的 target 自动获得 include
+target_link_libraries(norflash PUBLIC Threads::Threads)
 
-add_test(NAME minimal COMMAND test_minimal)  # 注册一条测试
-add_test(NAME mock COMMAND test_mock)
+add_executable(test_busy tests/test_busy.cpp)
+target_include_directories(test_busy PRIVATE backend)
+target_link_libraries(test_busy PRIVATE norflash)
+
+add_executable(test_chip tests/test_chip.cpp)
+target_link_libraries(test_chip PRIVATE norflash)
+
 add_test(NAME chip COMMAND test_chip)
+add_test(NAME busy COMMAND test_busy)

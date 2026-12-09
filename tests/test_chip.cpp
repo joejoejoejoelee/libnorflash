@@ -8,9 +8,6 @@
 int main() {
     using namespace norflash;
 
-    opcode_set op = {0x03, 0x0B, 0x02, 0x06, 0x9F, 0x5A, {{0x20, 12}, {0x52, 15}, {0xD8, 16}, {0, 0}}, 128};
-    nor_reg reg = {{0}, {0}, {0}, {0}};
-
     norflash_chip mt25 = {};
     mt25.name = "MT25QL01GBBB";
     mt25.capacity = 128*1024*1024;
