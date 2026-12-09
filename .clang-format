@@ -1,0 +1,7 @@
+# libnorflash 代码风格（基于 LLVM 风格，缩进 4 空格）
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 100
+UseTab: Never
+BreakBeforeBraces: Attach
+AllowShortFunctionsOnASingleLine: Inline
