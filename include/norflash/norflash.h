@@ -27,6 +27,10 @@ namespace norflash {
 
         int write(const norflash_chip& chip, uint32_t addr, const uint8_t* buf, size_t len) const ;
 
+        int read(const norflash_chip& chip, uint32_t addr, uint8_t* buf, size_t len) const ;
+
+        int erase(const norflash_chip& chip, uint32_t addr, size_t len) const ;
+
     private:
         SpiBackend& backend_;
     };

@@ -17,7 +17,7 @@ int main() {
     chip.op3.wren = 0x06;
     chip.regs[0].read_op = 0x05;
     chip.regs[0].wip_bit = 0;
-    chip.fail_reg.read_op = 0xFF;
+    chip.fail_reg.read_op = 0xFF;  // 声明"没有失败标志寄存器"
 
     MockSpiBackend mock;
     mock.rx_data = {0x00, 0x00};    // wait_busy 立即空闲
