@@ -4,194 +4,226 @@
 #include <vector>
 
 namespace norflash {
-    static const uint32_t kDefaultTimeoutMs = 1000;
-    static const uint32_t kEraseTimeoutMs = 2000;
 
-    int NorFlash::wait_busy(const norflash_chip& chip, uint32_t timeout_ms) const {
-        uint32_t elapsed = 0;
+static const uint32_t kDefaultTimeoutMs = 1000;
+static const uint32_t kEraseTimeoutMs = 2000;
 
-        while (elapsed <= timeout_ms)
-        {
-            uint8_t tx[2] = {chip.regs[0].read_op, 0x0}; // command + dummy Byte
-            uint8_t rx[2] = {0, 0};
-            if (backend_.transfer(tx, rx, 2) != 0) {
-                return NOR_ERR_IO;
-            }
+int NorFlash::wait_busy(const norflash_chip& chip, uint32_t timeout_ms) const {
+    uint32_t elapsed = 0;
 
-            uint8_t status = rx[1];
-            bool busy = (status & (1 << chip.regs[0].wip_bit)) != 0;
-
-            if (!busy) {
-            if (chip.fail_reg.read_op != 0xFF) {
-                uint8_t ftx[2] = {chip.fail_reg.read_op, 0x00}; // command + dummy Byte
-                uint8_t frx[2] = {0, 0};
-                if (backend_.transfer(ftx, frx, 2) != 0) {
-                    return NOR_ERR_IO;
-                }
-                uint8_t fsr = frx[1];
-                if (fsr & (1 << chip.fail_reg.erase_fail_bit))   return NOR_ERR_ERASE_FAILED;
-                if (fsr & (1 << chip.fail_reg.prog_fail_bit))    return NOR_ERR_PROG_FAILED;
-                if (fsr & (1 << chip.fail_reg.protect_fail_bit)) return NOR_ERR_PROTECTED;
-            }
-            return NOR_OK;
-        }
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(1));   // 每 1ms 轮询一次
-        elapsed += 1;
-        }
-        return NOR_ERR_TIMEDOUT;
-    }
-
-    int NorFlash::write(const norflash_chip& chip, uint32_t addr, const uint8_t* buf, size_t len) const {
-        if (addr >= chip.capacity || len > chip.capacity - addr) {
-            return NOR_ERR_NOSPC;
-        }
-
-        const opcode_set& op = (chip.addr_bytes == 4) ? chip.op4 : chip.op3;
-
-        size_t remaining = len;
-        const uint8_t* src = buf;
-
-        while (remaining > 0)
-        {
-            size_t chunk = remaining;
-            size_t page_remain = chip.page_size - (addr % chip.page_size);
-            if (chunk > page_remain) chunk = page_remain;
-
-            // ①WREN
-            uint8_t wren = op.wren;
-            if (backend_.transfer(&wren, nullptr, 1) != 0) return NOR_ERR_IO;
-
-            // ②Page Program
-            uint8_t tx[1 + 4 + 256];  // 1Byte opcode + 4Bytes addr + 256Bytes data
-            tx[0] = op.page_prog;
-            for (int i = 0; i < chip.addr_bytes; ++i){
-                tx[1 + i] = (addr >> (8 * (chip.addr_bytes - 1 - i))) & 0xFF;
-            }
-            for (size_t i = 0; i < chunk; ++i) {
-                tx[1 + chip.addr_bytes + i] = src[i];
-            }
-            if (backend_.transfer(tx, nullptr, 1 + chip.addr_bytes + chunk) != 0)
-                return NOR_ERR_IO;
-
-            // ③wait_busy
-            int ret = wait_busy(chip, kDefaultTimeoutMs);
-            if (ret != NOR_OK) return ret;
-
-            addr += chunk;
-            src += chunk;
-            remaining -= chunk;
-        }
-        return NOR_OK;
-    }
-
-    int NorFlash::read(const norflash_chip& chip, uint32_t addr, uint8_t* buf, size_t len) const {
-        if (addr >= chip.capacity || len > chip.capacity - addr) {
-            return NOR_ERR_NOSPC;
-        }
-
-        const opcode_set& op = (chip.addr_bytes == 4) ? chip.op4 : chip.op3;
-
-        std::vector<uint8_t> tx(1 + chip.addr_bytes + len, 0xFF);  // [opcode][地址][0xFF × len]  —— 0xFF 是 dummy，用来把数据时钟出来
-        std::vector<uint8_t> rx(1 + chip.addr_bytes + len);
-
-        tx[0] = op.read;
-        for (int i = 0; i < chip.addr_bytes; ++i) {
-            tx[1 + i] = (addr >> (8 * (chip.addr_bytes - 1 - i))) & 0xFF;
-        }
-
-        if (backend_.transfer(tx.data(), rx.data(), tx.size()) != 0) {
+    while (elapsed <= timeout_ms)
+    {
+        uint8_t tx[2] = {chip.regs[0].read_op, 0x0}; // command + dummy Byte
+        uint8_t rx[2] = {0, 0};
+        if (backend_.transfer(tx, rx, 2) != 0) {
             return NOR_ERR_IO;
         }
 
-        // 数据从 rx 的第 (1 + addr_bytes) 字节开始
-        for (size_t i = 0; i < len; ++i) {
-            buf[i] = rx[1 + chip.addr_bytes + i];
+        uint8_t status = rx[1];
+        bool busy = (status & (1 << chip.regs[0].wip_bit)) != 0;
+
+        if (!busy) {
+        if (chip.fail_reg.read_op != 0xFF) {
+            uint8_t ftx[2] = {chip.fail_reg.read_op, 0x00}; // command + dummy Byte
+            uint8_t frx[2] = {0, 0};
+            if (backend_.transfer(ftx, frx, 2) != 0) {
+                return NOR_ERR_IO;
+            }
+            uint8_t fsr = frx[1];
+            if (fsr & (1 << chip.fail_reg.erase_fail_bit))   return NOR_ERR_ERASE_FAILED;
+            if (fsr & (1 << chip.fail_reg.prog_fail_bit))    return NOR_ERR_PROG_FAILED;
+            if (fsr & (1 << chip.fail_reg.protect_fail_bit)) return NOR_ERR_PROTECTED;
         }
         return NOR_OK;
     }
 
-    int NorFlash::erase(const norflash_chip& chip, uint32_t addr, size_t len) const {
-        if (addr >= chip.capacity || len > chip.capacity - addr) {
-            return NOR_ERR_NOSPC;
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));   // 每 1ms 轮询一次
+    elapsed += 1;
+    }
+    return NOR_ERR_TIMEDOUT;
+}
+
+int NorFlash::write(const norflash_chip& chip, uint32_t addr, const uint8_t* buf, size_t len) const {
+    if (addr >= chip.capacity || len > chip.capacity - addr) {
+        return NOR_ERR_NOSPC;
+    }
+
+    const opcode_set& op = (chip.addr_bytes == 4) ? chip.op4 : chip.op3;
+
+    size_t remaining = len;
+    const uint8_t* src = buf;
+
+    while (remaining > 0)
+    {
+        size_t chunk = remaining;
+        size_t page_remain = chip.page_size - (addr % chip.page_size);
+        if (chunk > page_remain) chunk = page_remain;
+
+        // ①WREN
+        uint8_t wren = op.wren;
+        if (backend_.transfer(&wren, nullptr, 1) != 0) return NOR_ERR_IO;
+
+        // ②Page Program
+        uint8_t tx[1 + 4 + 256];  // 1Byte opcode + 4Bytes addr + 256Bytes data
+        tx[0] = op.page_prog;
+        for (int i = 0; i < chip.addr_bytes; ++i){
+            tx[1 + i] = (addr >> (8 * (chip.addr_bytes - 1 - i))) & 0xFF;
         }
+        for (size_t i = 0; i < chunk; ++i) {
+            tx[1 + chip.addr_bytes + i] = src[i];
+        }
+        if (backend_.transfer(tx, nullptr, 1 + chip.addr_bytes + chunk) != 0)
+            return NOR_ERR_IO;
 
-        const opcode_set& op = (chip.addr_bytes == 4) ? chip.op4 : chip.op3;
+        // ③wait_busy
+        int ret = wait_busy(chip, kDefaultTimeoutMs);
+        if (ret != NOR_OK) return ret;
 
-        while (len > 0)
+        addr += chunk;
+        src += chunk;
+        remaining -= chunk;
+    }
+    return NOR_OK;
+}
+
+int NorFlash::read(const norflash_chip& chip, uint32_t addr, uint8_t* buf, size_t len) const {
+    if (addr >= chip.capacity || len > chip.capacity - addr) {
+        return NOR_ERR_NOSPC;
+    }
+
+    const opcode_set& op = (chip.addr_bytes == 4) ? chip.op4 : chip.op3;
+
+    std::vector<uint8_t> tx(1 + chip.addr_bytes + len, 0xFF);  // [opcode][地址][0xFF × len]  —— 0xFF 是 dummy，用来把数据时钟出来
+    std::vector<uint8_t> rx(1 + chip.addr_bytes + len);
+
+    tx[0] = op.read;
+    for (int i = 0; i < chip.addr_bytes; ++i) {
+        tx[1 + i] = (addr >> (8 * (chip.addr_bytes - 1 - i))) & 0xFF;
+    }
+
+    if (backend_.transfer(tx.data(), rx.data(), tx.size()) != 0) {
+        return NOR_ERR_IO;
+    }
+
+    // 数据从 rx 的第 (1 + addr_bytes) 字节开始
+    for (size_t i = 0; i < len; ++i) {
+        buf[i] = rx[1 + chip.addr_bytes + i];
+    }
+    return NOR_OK;
+}
+
+int NorFlash::erase(const norflash_chip& chip, uint32_t addr, size_t len) const {
+    if (addr >= chip.capacity || len > chip.capacity - addr) {
+        return NOR_ERR_NOSPC;
+    }
+
+    const opcode_set& op = (chip.addr_bytes == 4) ? chip.op4 : chip.op3;
+
+    while (len > 0)
+    {
+        const erase_entry* picked = nullptr;
+        for (int i = op.num_erase - 1; i >= 0; --i)
         {
-            const erase_entry* picked = nullptr;
-            for (int i = op.num_erase - 1; i >= 0; --i)
-            {
-                uint32_t size = 1u << op.erase[i].size_exp;
-                if ((addr % size == 0) && (len >= size)) {
-                    picked = &op.erase[i];
-                    break;
-                }
+            uint32_t size = 1u << op.erase[i].size_exp;
+            if ((addr % size == 0) && (len >= size)) {
+                picked = &op.erase[i];
+                break;
             }
-            if (picked == nullptr) return NOR_ERR_INVAL;
-
-            // ① WREN
-            uint8_t wren = op.wren;
-            if (backend_.transfer(&wren, nullptr, 1) != 0) return NOR_ERR_IO;
-
-            // ② erase opcode + addr
-            uint8_t tx[1 + 4];
-            tx[0] = picked->cmd;
-            for (int i = 0; i < chip.addr_bytes; ++i) {
-                tx[1 + i] = (addr >> (8 * (chip.addr_bytes - 1 - i))) & 0xFF;
-            }
-            if (backend_.transfer(tx, nullptr, sizeof(tx)) != 0) return NOR_ERR_IO;
-
-            // ③ wait_busy
-            int ret = wait_busy(chip, kEraseTimeoutMs);
-            if (ret != NOR_OK) return ret;
-
-            uint32_t size = 1u << picked->size_exp;
-            addr += size;
-            len -= size;
         }
-        return NOR_OK;
+        if (picked == nullptr) return NOR_ERR_INVAL;
+
+        // ① WREN
+        uint8_t wren = op.wren;
+        if (backend_.transfer(&wren, nullptr, 1) != 0) return NOR_ERR_IO;
+
+        // ② erase opcode + addr
+        uint8_t tx[1 + 4];
+        tx[0] = picked->cmd;
+        for (int i = 0; i < chip.addr_bytes; ++i) {
+            tx[1 + i] = (addr >> (8 * (chip.addr_bytes - 1 - i))) & 0xFF;
+        }
+        if (backend_.transfer(tx, nullptr, sizeof(tx)) != 0) return NOR_ERR_IO;
+
+        // ③ wait_busy
+        int ret = wait_busy(chip, kEraseTimeoutMs);
+        if (ret != NOR_OK) return ret;
+
+        uint32_t size = 1u << picked->size_exp;
+        addr += size;
+        len -= size;
+    }
+    return NOR_OK;
+}
+
+int NorFlash::read_jedec_id(const norflash_chip& chip, uint32_t& id) const {
+    uint8_t tx[4] = {chip.op3.rdid, 0x0, 0x0, 0x0};
+    uint8_t rx[4] = {0};
+    if (backend_.transfer(tx, rx, 4) != 0) return NOR_ERR_IO;
+
+    id = ((rx[1] << 16) | (rx[2] << 8)| rx[3]);
+    return NOR_OK;
+}
+
+int NorFlash::read_sfdp(const norflash_chip& chip, uint32_t addr, uint8_t* buf, size_t len) const {
+    std::vector<uint8_t> tx(5 + len, 0xFF);  // [5Ah][addr×3][dummy][0xFF×len]
+    std::vector<uint8_t> rx(5 + len);
+
+    tx[0] = chip.op3.rdsfdp;
+    tx[1] = (addr >> 16) & 0xFF;
+    tx[2] = (addr >> 8) & 0xFF;
+    tx[3] = addr & 0xFF;
+    tx[4] = 0x00;
+    if(backend_.transfer(tx.data(), rx.data(), tx.size()) != 0) return NOR_ERR_IO;
+
+    for (size_t i = 0; i < len; i++) buf[i] = rx[5 + i];
+    return NOR_OK;
+}
+
+int NorFlash::sfdp_find_bfp(const uint8_t* sfdp, size_t len) const {
+    if (len < 8) return NOR_ERR_NOSFDP;
+    if (sfdp[0] != 'S' || sfdp[1] != 'F' || sfdp[2] != 'D' || sfdp[3] != 'P') {
+        return NOR_ERR_NOSFDP;                 // 魔数不对
     }
 
-    int NorFlash::read_jedec_id(const norflash_chip& chip, uint32_t& id) const {
-        uint8_t tx[4] = {chip.op3.rdid, 0x0, 0x0, 0x0};
-        uint8_t rx[4] = {0};
-        if (backend_.transfer(tx, rx, 4) != 0) return NOR_ERR_IO;
-
-        id = ((rx[1] << 16) | (rx[2] << 8)| rx[3]);
-        return NOR_OK;
+    int nph = sfdp[6];                          // 参数头数量（0-based）
+    for (int i = 0; i <= nph; i++) {
+        const uint8_t* ph = sfdp + 8 + i * 8;   // 第 i 个参数头
+        if (ph[0] == 0x00 && ph[1] == 0xFF) {   // ID = 0xFF00 = BFP
+            return ph[4] | (ph[5] << 8) | (ph[6] << 16);   // 表指针（小端）
+        }
     }
+    return NOR_ERR_NOSFDP;
+}
 
-    int NorFlash::read_sfdp(const norflash_chip& chip, uint32_t addr, uint8_t* buf, size_t len) const {
-        std::vector<uint8_t> tx(5 + len, 0xFF);  // [5Ah][addr×3][dummy][0xFF×len]
-        std::vector<uint8_t> rx(5 + len);
-
-        tx[0] = chip.op3.rdsfdp;
-        tx[1] = (addr >> 16) & 0xFF;
-        tx[2] = (addr >> 8) & 0xFF;
-        tx[3] = addr & 0xFF;
-        tx[4] = 0x00;
-        if(backend_.transfer(tx.data(), rx.data(), tx.size()) != 0) return NOR_ERR_IO;
-
-        for (size_t i = 0; i < len; i++) buf[i] = rx[5 + i];
-        return NOR_OK;
+uint32_t NorFlash::sfdp_decode_density(const uint8_t* d) {
+    uint32_t temp = d[0] | (d[1] << 8) | (d[2] << 16) | ((uint32_t)d[3] << 24);
+    uint64_t bits;
+    if (temp & 0x80000000u) {
+        bits = 1ULL << (temp & 0x7FFFFFFFu);
+    } else {
+        bits = (uint64_t)temp + 1;
     }
+    return (uint32_t)(bits / 8);
+}
 
-    int NorFlash::sfdp_find_bfp(const uint8_t* sfdp, size_t len) const {
-       if (len < 8) return NOR_ERR_NOSFDP;
-       if (sfdp[0] != 'S' || sfdp[1] != 'F' || sfdp[2] != 'D' || sfdp[3] != 'P') {
-           return NOR_ERR_NOSFDP;                 // 魔数不对
-       }
+/// 根据SFDP标准，一个参数表=DWORD=8Bytes
+int NorFlash::sfdp_parse_bfp(norflash_chip& chip, const uint8_t* bfp, size_t len) {
+    if (len < 8) return NOR_ERR_INVAL;
 
-       int nph = sfdp[6];                          // 参数头数量（0-based）
-       for (int i = 0; i <= nph; i++) {
-           const uint8_t* ph = sfdp + 8 + i * 8;   // 第 i 个参数头
-           if (ph[0] == 0x00 && ph[1] == 0xFF) {   // ID = 0xFF00 = BFP
-               return ph[4] | (ph[5] << 8) | (ph[6] << 16);   // 表指针（小端）
-           }
-       }
-       return NOR_ERR_NOSFDP;
-    }
+    uint8_t erase4k_op = bfp[1];                // 4KB Erase Instruction
+    uint8_t addr_field = (bfp[2] >> 1) & 0x03;  // [18:17]：Address Bytes Number used in addressing flash array
+    (void)addr_field;
+
+    uint32_t capacity = sfdp_decode_density(bfp + 4);   // Flash Memory Density
+
+    chip.capacity = capacity;
+    chip.op3.erase[0].cmd = erase4k_op;
+    chip.op3.erase[0].size_exp = 12;
+    chip.op3.num_erase = 1;
+
+    chip.addr_bytes = (capacity > 16u * 1024u * 1024u) ? 4 : 3;
+
+    return NOR_OK;
+}
 
 } // namespace norflash

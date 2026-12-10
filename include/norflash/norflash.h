@@ -36,6 +36,10 @@ namespace norflash {
         int read_sfdp(const norflash_chip& chip, uint32_t addr, uint8_t* buf, size_t len) const ;
 
         int sfdp_find_bfp(const uint8_t* sfdp, size_t len) const ;
+
+        uint32_t sfdp_decode_density(const uint8_t* d) ;
+
+        int sfdp_parse_bfp(norflash_chip& chip, const uint8_t* bfp, size_t len);
     private:
         SpiBackend& backend_;
     };
