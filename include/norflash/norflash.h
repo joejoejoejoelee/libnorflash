@@ -25,6 +25,8 @@ namespace norflash {
         // 等芯片空闲（轮询 WIP 位），超时返回 NOR_ERR_TIMEDOUT
         int wait_busy(const norflash_chip& chip, uint32_t timeout_ms) const;
 
+        int write(const norflash_chip& chip, uint32_t addr, const uint8_t* buf, size_t len) const ;
+
     private:
         SpiBackend& backend_;
     };

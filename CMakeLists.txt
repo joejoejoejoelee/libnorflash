@@ -16,8 +16,13 @@ add_executable(test_busy tests/test_busy.cpp)
 target_include_directories(test_busy PRIVATE backend)
 target_link_libraries(test_busy PRIVATE norflash)
 
+add_executable(test_write tests/test_write.cpp)
+target_include_directories(test_write PRIVATE backend)
+target_link_libraries(test_write PRIVATE norflash)
+
 add_executable(test_chip tests/test_chip.cpp)
 target_link_libraries(test_chip PRIVATE norflash)
 
 add_test(NAME chip COMMAND test_chip)
 add_test(NAME busy COMMAND test_busy)
+add_test(NAME write COMMAND test_write)
