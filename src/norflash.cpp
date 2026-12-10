@@ -154,5 +154,44 @@ namespace norflash {
         return NOR_OK;
     }
 
+    int NorFlash::read_jedec_id(const norflash_chip& chip, uint32_t& id) const {
+        uint8_t tx[4] = {chip.op3.rdid, 0x0, 0x0, 0x0};
+        uint8_t rx[4] = {0};
+        if (backend_.transfer(tx, rx, 4) != 0) return NOR_ERR_IO;
+
+        id = ((rx[1] << 16) | (rx[2] << 8)| rx[3]);
+        return NOR_OK;
+    }
+
+    int NorFlash::read_sfdp(const norflash_chip& chip, uint32_t addr, uint8_t* buf, size_t len) const {
+        std::vector<uint8_t> tx(5 + len, 0xFF);  // [5Ah][addr×3][dummy][0xFF×len]
+        std::vector<uint8_t> rx(5 + len);
+
+        tx[0] = chip.op3.rdsfdp;
+        tx[1] = (addr >> 16) & 0xFF;
+        tx[2] = (addr >> 8) & 0xFF;
+        tx[3] = addr & 0xFF;
+        tx[4] = 0x00;
+        if(backend_.transfer(tx.data(), rx.data(), tx.size()) != 0) return NOR_ERR_IO;
+
+        for (size_t i = 0; i < len; i++) buf[i] = rx[5 + i];
+        return NOR_OK;
+    }
+
+    int NorFlash::sfdp_find_bfp(const uint8_t* sfdp, size_t len) const {
+       if (len < 8) return NOR_ERR_NOSFDP;
+       if (sfdp[0] != 'S' || sfdp[1] != 'F' || sfdp[2] != 'D' || sfdp[3] != 'P') {
+           return NOR_ERR_NOSFDP;                 // 魔数不对
+       }
+
+       int nph = sfdp[6];                          // 参数头数量（0-based）
+       for (int i = 0; i <= nph; i++) {
+           const uint8_t* ph = sfdp + 8 + i * 8;   // 第 i 个参数头
+           if (ph[0] == 0x00 && ph[1] == 0xFF) {   // ID = 0xFF00 = BFP
+               return ph[4] | (ph[5] << 8) | (ph[6] << 16);   // 表指针（小端）
+           }
+       }
+       return NOR_ERR_NOSFDP;
+    }
 
 } // namespace norflash

@@ -1,5 +1,6 @@
 #pragma once
 #include <vector>
+#include <map>
 #include "norflash/spi_backend.h"
 
 namespace norflash {
@@ -13,10 +14,13 @@ namespace norflash {
         int transfer(const uint8_t* tx, uint8_t* rx, size_t len) override {
             tx_history.emplace_back(tx, tx + len);
             transfer_count++;
-            if (rx) {
-                for (size_t i = 0; i < len && i < rx_data.size(); i++) {
-                    rx[i] = rx_data[i];
-                }
+            
+            // 先找命令专属响应，找不到再退回默认 rx_data                                                                        
+            auto it = responses.find(tx[0]);                                                                                     
+            const std::vector<uint8_t>& resp = (it != responses.end()) ? it->second : rx_data;                                   
+                                                                                                                                    
+            if (rx) {                                                                                                            
+                for (size_t i = 0; i < len && i < resp.size(); i++) rx[i] = resp[i];                                             
             }
             return 0;
         }
@@ -26,6 +30,7 @@ namespace norflash {
         int set_mode(E_SPI_MODE mode) override { this->mode = mode; return 0; }
 
         // —— 供测试断言用的记录字段 ——
+        std::map<uint8_t, std::vector<uint8_t>> responses;
         std::vector<std::vector<uint8_t>> tx_history;
         std::vector<uint8_t> rx_data;
         int transfer_count = 0;

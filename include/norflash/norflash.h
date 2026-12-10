@@ -31,6 +31,11 @@ namespace norflash {
 
         int erase(const norflash_chip& chip, uint32_t addr, size_t len) const ;
 
+        int read_jedec_id(const norflash_chip& chip, uint32_t& id) const ;
+
+        int read_sfdp(const norflash_chip& chip, uint32_t addr, uint8_t* buf, size_t len) const ;
+
+        int sfdp_find_bfp(const uint8_t* sfdp, size_t len) const ;
     private:
         SpiBackend& backend_;
     };
