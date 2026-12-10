@@ -14,13 +14,20 @@ namespace norflash {
         int transfer(const uint8_t* tx, uint8_t* rx, size_t len) override {
             tx_history.emplace_back(tx, tx + len);
             transfer_count++;
-            
-            // 先找命令专属响应，找不到再退回默认 rx_data                                                                        
-            auto it = responses.find(tx[0]);                                                                                     
-            const std::vector<uint8_t>& resp = (it != responses.end()) ? it->second : rx_data;                                   
-                                                                                                                                    
-            if (rx) {                                                                                                            
-                for (size_t i = 0; i < len && i < resp.size(); i++) rx[i] = resp[i];                                             
+
+            if (rx) {
+                if (tx[0] == 0x5A && len >= 5) {
+                    uint32_t addr = (tx[1] << 16) | (tx[2] << 8) | tx[3];  // 解析地址
+                    for (size_t i = 0; i < len; i++) rx[i] = 0;
+                    for (size_t i = 5; i < len; i++) {                     // 数据从第 5 字节开始
+                        size_t off = addr + (i - 5);
+                        rx[i] = (off < sfdp_space.size()) ? sfdp_space[off] : 0xFF;
+                    }
+                } else {
+                    auto it = responses.find(tx[0]);
+                    const auto& resp = (it != responses.end()) ? it->second : rx_data;
+                    for (size_t i = 0; i < len && i < resp.size(); i++) rx[i] = resp[i];
+                }
             }
             return 0;
         }
@@ -30,6 +37,7 @@ namespace norflash {
         int set_mode(E_SPI_MODE mode) override { this->mode = mode; return 0; }
 
         // —— 供测试断言用的记录字段 ——
+        std::vector<uint8_t> sfdp_space;
         std::map<uint8_t, std::vector<uint8_t>> responses;
         std::vector<std::vector<uint8_t>> tx_history;
         std::vector<uint8_t> rx_data;

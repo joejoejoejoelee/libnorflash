@@ -40,6 +40,8 @@ namespace norflash {
         uint32_t sfdp_decode_density(const uint8_t* d) ;
 
         int sfdp_parse_bfp(norflash_chip& chip, const uint8_t* bfp, size_t len);
+
+        int identify(norflash_chip& chip);
     private:
         SpiBackend& backend_;
     };

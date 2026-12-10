@@ -226,4 +226,36 @@ int NorFlash::sfdp_parse_bfp(norflash_chip& chip, const uint8_t* bfp, size_t len
     return NOR_OK;
 }
 
+int NorFlash::identify(norflash_chip& chip) {
+    // ① 读 JEDEC ID
+    uint32_t id;
+    int ret = read_jedec_id(chip, id);
+    if (ret != NOR_OK) return ret;
+    chip.jedec_id = id;
+
+    // ② 读SFDP 头
+    uint8_t hdr[8] = {0};
+    ret = read_sfdp(chip, 0, hdr, 8);
+    if (ret != NOR_OK) return ret;
+    if (hdr[0] != 'S' || hdr[1] != 'F' || hdr[2] != 'D' || hdr[3] != 'P') {
+        return NOR_ERR_NOSFDP;
+    }
+
+    // ③ 读头 + 全部参数头
+    int nph = hdr[6];
+    std::vector<uint8_t> headers(8 + (nph + 1) * 8);
+    ret = read_sfdp(chip, 0, headers.data(), headers.size());
+    if (ret != NOR_OK) return ret;
+
+    int bfp_ptr = sfdp_find_bfp(headers.data(), headers.size());
+    if (bfp_ptr < 0) return bfp_ptr;
+
+    // ④ 读 BFP 表并解析
+    uint8_t bfp[8] = {0};
+    ret = read_sfdp(chip, (uint32_t)bfp_ptr, bfp, 8);
+    if (ret != NOR_OK) return ret;
+
+    return sfdp_parse_bfp(chip, bfp, 8);
+}
+
 } // namespace norflash

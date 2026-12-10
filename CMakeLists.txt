@@ -33,20 +33,14 @@ add_executable(test_erase tests/test_erase.cpp)
 target_include_directories(test_erase PRIVATE backend)
 target_link_libraries(test_erase PRIVATE norflash)
 
-add_executable(test_sfdp tests/test_sfdp.cpp)
-target_include_directories(test_sfdp PRIVATE backend)
-target_link_libraries(test_sfdp PRIVATE norflash)
-
-add_executable(test_bfp tests/test_bfp.cpp)
-target_include_directories(test_bfp PRIVATE backend)
-target_link_libraries(test_bfp PRIVATE norflash)
-
+add_executable(test_identify tests/test_identify.cpp)
+target_include_directories(test_identify PRIVATE backend)
+target_link_libraries(test_identify PRIVATE norflash)
 
 add_test(NAME chip COMMAND test_chip)
 add_test(NAME busy COMMAND test_busy)
 add_test(NAME write COMMAND test_write)
 add_test(NAME read COMMAND test_read)
 add_test(NAME erase COMMAND test_erase)
-add_test(NAME sfdp COMMAND test_sfdp)
-add_test(NAME bfp COMMAND test_bfp)
+add_test(NAME identify COMMAND test_identify)
 # //////TEST////////////////////////////////////////////////////////////////////
