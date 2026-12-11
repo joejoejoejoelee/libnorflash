@@ -188,7 +188,7 @@ int NorFlash::sfdp_find_bfp(const uint8_t* sfdp, size_t len) const {
     int nph = sfdp[6];                          // 参数头数量（0-based）
     for (int i = 0; i <= nph; i++) {
         const uint8_t* ph = sfdp + 8 + i * 8;   // 第 i 个参数头
-        if (ph[0] == 0x00 && ph[1] == 0xFF) {   // ID = 0xFF00 = BFP
+        if (ph[0] == 0x00 && ph[7] == 0xFF) {   // ID = 0xFF00 = BFP
             return ph[4] | (ph[5] << 8) | (ph[6] << 16);   // 表指针（小端）
         }
     }

@@ -1,46 +1,35 @@
 cmake_minimum_required(VERSION 3.16)
 project(libnorflash VERSION 0.1.0 LANGUAGES CXX)
 
+option(BUILD_TESTS "Build test programs" ON)
+file(GLOB_RECURSE norflash_TESTS tests/*.cpp)
+
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 find_package(Threads REQUIRED)
 
-enable_testing()
-
 add_library(norflash src/norflash.cpp)
 target_include_directories(norflash PUBLIC include)   # PUBLIC = 链接它的 target 自动获得 include
 target_link_libraries(norflash PUBLIC Threads::Threads)
 
+add_library(norflash_spidev backend/spidev/spidev_backend.cpp)
+target_include_directories(norflash_spidev PUBLIC include backend)
+target_link_libraries(norflash_spidev PUBLIC norflash)
+
+add_executable(norflash_cli cli/norflash_cli.cpp)
+target_link_libraries(norflash_cli PRIVATE norflash_spidev)
+
 # //////TEST////////////////////////////////////////////////////////////////////
+if(BUILD_TESTS)
+    foreach(TEST_SOURCE ${norflash_TESTS})
+        get_filename_component(TEST_PROGRAM ${TEST_SOURCE} NAME_WE)
+        add_executable(${TEST_PROGRAM} ${TEST_SOURCE})
+        target_include_directories(${TEST_PROGRAM}  PRIVATE backend)
+        target_link_libraries(${TEST_PROGRAM} norflash)
+        set(TEST_PROGRAMS ${TEST_PROGRAMS} ${TEST_PROGRAM})
+    endforeach()
+    add_custom_target(tests DEPENDS norflash ${TEST_PROGRAMS})
+endif()
 
-add_executable(test_chip tests/test_chip.cpp)
-target_link_libraries(test_chip PRIVATE norflash)
-
-add_executable(test_busy tests/test_busy.cpp)
-target_include_directories(test_busy PRIVATE backend)
-target_link_libraries(test_busy PRIVATE norflash)
-
-add_executable(test_write tests/test_write.cpp)
-target_include_directories(test_write PRIVATE backend)
-target_link_libraries(test_write PRIVATE norflash)
-
-add_executable(test_read tests/test_read.cpp)
-target_include_directories(test_read PRIVATE backend)
-target_link_libraries(test_read PRIVATE norflash)
-
-add_executable(test_erase tests/test_erase.cpp)
-target_include_directories(test_erase PRIVATE backend)
-target_link_libraries(test_erase PRIVATE norflash)
-
-add_executable(test_identify tests/test_identify.cpp)
-target_include_directories(test_identify PRIVATE backend)
-target_link_libraries(test_identify PRIVATE norflash)
-
-add_test(NAME chip COMMAND test_chip)
-add_test(NAME busy COMMAND test_busy)
-add_test(NAME write COMMAND test_write)
-add_test(NAME read COMMAND test_read)
-add_test(NAME erase COMMAND test_erase)
-add_test(NAME identify COMMAND test_identify)
 # //////TEST////////////////////////////////////////////////////////////////////
