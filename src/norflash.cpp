@@ -2,6 +2,7 @@
 #include <chrono>
 #include <thread>
 #include <vector>
+#include <iostream>
 
 namespace norflash {
 
@@ -203,7 +204,7 @@ int NorFlash::read_sfdp(const norflash_chip& chip, uint32_t addr, uint8_t* buf, 
     return NOR_OK;
 }
 
-int NorFlash::sfdp_find_bfp(const uint8_t* sfdp, size_t len) const {
+int NorFlash::sfdp_find_param(const uint8_t* sfdp, size_t len, uint8_t id_lsb, uint8_t id_msb) const {
     if (len < 8) return NOR_ERR_NOSFDP;
     if (sfdp[0] != 'S' || sfdp[1] != 'F' || sfdp[2] != 'D' || sfdp[3] != 'P') {
         return NOR_ERR_NOSFDP;                 // 魔数不对
@@ -212,11 +213,15 @@ int NorFlash::sfdp_find_bfp(const uint8_t* sfdp, size_t len) const {
     int nph = sfdp[6];                          // 参数头数量（0-based）
     for (int i = 0; i <= nph; i++) {
         const uint8_t* ph = sfdp + 8 + i * 8;   // 第 i 个参数头
-        if (ph[0] == 0x00 && ph[7] == 0xFF) {   // ID = 0xFF00 = BFP
+        if (ph[0] == id_lsb && ph[7] == id_msb) {   // ID
             return ph[4] | (ph[5] << 8) | (ph[6] << 16);   // 表指针（小端）
         }
     }
     return NOR_ERR_NOSFDP;
+}
+
+int NorFlash::sfdp_find_bfp(const uint8_t* sfdp, size_t len) const {
+    return sfdp_find_param(sfdp, len, 0x00, 0xFF);
 }
 
 uint32_t NorFlash::sfdp_decode_density(const uint8_t* d) {
@@ -287,6 +292,20 @@ int NorFlash::identify(norflash_chip& chip) {
     uint8_t bfp[44] = {0};
     ret = read_sfdp(chip, (uint32_t)bfp_ptr, bfp, sizeof(bfp));
     if (ret != NOR_OK) return ret;
+
+    // ⑤ 4-byte 指令表 (0xFF84)
+    int b4a_ptr = sfdp_find_param(headers.data(), headers.size(), 0x84, 0xFF);
+    if (b4a_ptr >= 0) {
+        uint8_t b4a[8] = {0};
+        if (read_sfdp(chip, (uint32_t)b4a_ptr, b4a, 8) == NOR_OK) {
+            if (b4a[0] & (1u << 0)) chip.op4.read = 0x13;      // READ
+            if (b4a[0] & (1u << 1)) chip.op4.fast_read = 0x0C; // FAST_READ
+            if (b4a[0] & (1u << 6)) chip.op4.page_prog = 0x12; // PP
+            chip.op4.erase[0].cmd = b4a[4];    // 4KB
+            chip.op4.erase[1].cmd = b4a[5];    // 32KB
+            chip.op4.erase[2].cmd = b4a[6];    // 64KB
+        }
+    }
 
     return sfdp_parse_bfp(chip, bfp, sizeof(bfp));
 }

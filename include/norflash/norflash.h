@@ -36,6 +36,7 @@ namespace norflash {
         int read_sfdp(const norflash_chip& chip, uint32_t addr, uint8_t* buf, size_t len) const ;
 
         int sfdp_find_bfp(const uint8_t* sfdp, size_t len) const ;
+        int sfdp_find_param(const uint8_t* sfdp, size_t len, uint8_t id_lsb, uint8_t id_msb) const;
 
         uint32_t sfdp_decode_density(const uint8_t* d) ;
 
