@@ -16,7 +16,6 @@ int main(int argc, char* argv[]) {
         std::cerr << "open " << argv[1] << " failed" << std::endl;
         return 1;
     }
-    // backend.set_mode(E_SPI_MODE::MODE0);
 
     NorFlash flash(backend);
     norflash_chip chip = {};
@@ -24,7 +23,6 @@ int main(int argc, char* argv[]) {
     int ret = flash.identify(chip);
     if (ret != NOR_OK) {
         std::cerr << "identify failed: " << ret << std::endl;
-        std::cout << "JEDEC ID: 0x" << std::hex << chip.jedec_id << std::dec << std::endl;
         return 1;
     }
 
