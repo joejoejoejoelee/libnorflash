@@ -44,6 +44,8 @@ namespace norflash {
 
         int identify(norflash_chip& chip);
     private:
+        int identify_sfdp(norflash_chip& chip);
+    private:
         SpiBackend& backend_;
     };
 

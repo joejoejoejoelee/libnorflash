@@ -33,6 +33,27 @@ static void apply_jedec_default(norflash_chip& chip) {
     chip.fail_reg.read_op = 0xFF;   // 默认无失败标志寄存器
 }
 
+/// @brief legacy 表
+/// @param chip
+/// @param jedec_id
+/// @return
+static int apply_legacy_chip(norflash_chip& chip, uint32_t jedec_id) {
+    switch (jedec_id) {
+        case 0xC2201A:                          // MX25L51245G
+            chip.name = "MX25L51245G";
+            chip.capacity = 64u * 1024u * 1024u;
+            chip.addr_bytes = 4;
+            return NOR_OK;
+        case 0x20BA21:                          // MT25QL01GBBB
+            chip.name = "MT25QL01GBBB";
+            chip.capacity = 128u * 1024u * 1024u;
+            chip.addr_bytes = 4;
+            return NOR_OK;
+        default:
+            return NOR_ERR_NOSFDP;              // 既不认识也没 SFDP
+    }
+}
+
 int NorFlash::wait_busy(const norflash_chip& chip, uint32_t timeout_ms) const {
     uint32_t elapsed = 0;
 
@@ -271,6 +292,16 @@ int NorFlash::identify(norflash_chip& chip) {
     if (ret != NOR_OK) return ret;
     chip.jedec_id = id;
 
+    // 优先 SFDP
+    ret = identify_sfdp(chip);
+    if (ret == NOR_OK) return NOR_OK;
+
+    // 否则 legacy 兜底
+    return apply_legacy_chip(chip, id);
+}
+
+int NorFlash::identify_sfdp(norflash_chip& chip) {
+    int ret = -1;
     // ② 读SFDP 头
     uint8_t hdr[8] = {0};
     ret = read_sfdp(chip, 0, hdr, 8);
