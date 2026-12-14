@@ -16,23 +16,13 @@ int main() {
     chip.op3.rdid = 0x9F;
     chip.op3.rdsfdp = 0x5A;
 
-    uint8_t fake_sfdp[16] = {
-        'S','F','D','P',          // 魔数
-        0x00,                     // minor
-        0x01,                     // major
-        0x00,                     // NPH=0 → 1 个参数头
-        0xFF,                     // access
-        0x00, 0xFF,               // 参数头 ID = 0xFF00 (BFP)
-        0x00,                     // minor
-        0x01,                     // major
-        0x30, 0x00, 0x00,         // 表指针 = 0x30（小端）
-        0xFF,                     // 参数 ID MSB 重复
-    };
     MockSpiBackend mock;
     mock.responses[0x9F] = {0x00, 0xC2, 0x20, 0x18};  // 9Fh → Macronix ID
-    mock.responses[0x5A] = {0,0,0,0,0,                 // 5Ah → 前 5 字节是命令+地址+dummy 的垃圾
-                            'S','F','D','P', 0x00,0x01,0x00,0xFF, 0x00,0xFF,0x00,0x01,
-                            0x30,0x00,0x00,0xFF};
+    mock.sfdp_space = {
+       'S','F','D','P', 0x00, 0x01, 0x00, 0xFF,   // 头：魔数+minor+major+NPH+access
+       0x00, 0x00, 0x01, 0x09,                    // 参数头：ID LSB=00, minor, major, length
+       0x30, 0x00, 0x00, 0xFF                     // PTP=0x30 + ID MSB=FF
+   };
     NorFlash flash(mock);
 
     uint32_t id;

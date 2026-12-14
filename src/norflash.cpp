@@ -8,6 +8,30 @@ namespace norflash {
 static const uint32_t kDefaultTimeoutMs = 1000;
 static const uint32_t kEraseTimeoutMs = 2000;
 
+/// @brief JEDEC 通用值
+/// @param chip
+static void apply_jedec_default(norflash_chip& chip) {
+    chip.page_size = 256;                       // 默认
+
+    chip.op3.read = 0x03;  chip.op3.fast_read = 0x0B;
+    chip.op3.page_prog = 0x02;  chip.op3.wren = 0x06;
+    chip.op3.rdid = 0x9F;  chip.op3.rdsfdp = 0x5A;
+    chip.op3.erase[0] = {0x20, 12};  chip.op3.erase[1] = {0x52, 15};  chip.op3.erase[2] = {0xD8, 16};
+    chip.op3.num_erase = 3;
+
+    chip.op4.read = 0x13;  chip.op4.fast_read = 0x0C;
+    chip.op4.page_prog = 0x12;  chip.op4.wren = 0x06;
+    chip.op4.rdid = 0x9F;  chip.op4.rdsfdp = 0x5A;
+    chip.op4.erase[0] = {0x21, 12};  chip.op4.erase[1] = {0x5C, 15};  chip.op4.erase[2] = {0xDC, 16};
+    chip.op4.num_erase = 3;
+
+    chip.regs[0].read_op = 0x05;    // RDSR
+    chip.regs[0].write_op = 0x01;   // WRSR
+    chip.regs[0].wip_bit = 0;       // WIP = bit0
+    chip.num_regs = 1;
+    chip.fail_reg.read_op = 0xFF;   // 默认无失败标志寄存器
+}
+
 int NorFlash::wait_busy(const norflash_chip& chip, uint32_t timeout_ms) const {
     uint32_t elapsed = 0;
 
@@ -219,14 +243,14 @@ int NorFlash::sfdp_parse_bfp(norflash_chip& chip, const uint8_t* bfp, size_t len
     chip.capacity = capacity;
     chip.op3.erase[0].cmd = erase4k_op;
     chip.op3.erase[0].size_exp = 12;
-    chip.op3.num_erase = 1;
-
     chip.addr_bytes = (capacity > 16u * 1024u * 1024u) ? 4 : 3;
 
     return NOR_OK;
 }
 
 int NorFlash::identify(norflash_chip& chip) {
+    apply_jedec_default(chip);
+
     // ① 读 JEDEC ID
     uint32_t id;
     int ret = read_jedec_id(chip, id);
