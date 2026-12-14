@@ -245,6 +245,15 @@ int NorFlash::sfdp_parse_bfp(norflash_chip& chip, const uint8_t* bfp, size_t len
     chip.op3.erase[0].size_exp = 12;
     chip.addr_bytes = (capacity > 16u * 1024u * 1024u) ? 4 : 3;
 
+    // DWORD 11
+    // [7:4]=Page Size
+    if (len >= 41) {
+        uint8_t n = (bfp[40] >> 4) & 0x0F;
+        if (n >= 5 && n <= 12) {
+            chip.page_size = 1u << n;
+        }
+    }
+
     return NOR_OK;
 }
 
@@ -275,11 +284,11 @@ int NorFlash::identify(norflash_chip& chip) {
     if (bfp_ptr < 0) return bfp_ptr;
 
     // ④ 读 BFP 表并解析
-    uint8_t bfp[8] = {0};
-    ret = read_sfdp(chip, (uint32_t)bfp_ptr, bfp, 8);
+    uint8_t bfp[44] = {0};
+    ret = read_sfdp(chip, (uint32_t)bfp_ptr, bfp, sizeof(bfp));
     if (ret != NOR_OK) return ret;
 
-    return sfdp_parse_bfp(chip, bfp, 8);
+    return sfdp_parse_bfp(chip, bfp, sizeof(bfp));
 }
 
 } // namespace norflash

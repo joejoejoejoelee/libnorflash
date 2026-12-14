@@ -31,6 +31,7 @@ int main(int argc, char* argv[]) {
     std::cout << "JEDEC ID: 0x" << std::hex << chip.jedec_id << std::dec << std::endl;
     std::cout << "capacity: " << chip.capacity / 1024 / 1024 << " MB" << std::endl;
     std::cout << "addr_bytes: " << (int)chip.addr_bytes << std::endl;
+    std::cout << "page_size: " << (int)chip.page_size << std::endl;
 
     std::cout << "\n=== write/verify/erase self-test ===" << std::endl;
     uint8_t pattern[256];
