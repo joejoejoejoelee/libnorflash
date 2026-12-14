@@ -21,6 +21,16 @@ target_link_libraries(norflash_spidev PUBLIC norflash)
 add_executable(norflash_cli cli/norflash_cli.cpp)
 target_link_libraries(norflash_cli PRIVATE norflash_spidev)
 
+# //////INSTALL/////////////////////////////////////////////////////////////////
+# 交叉编译产物默认不装系统，由 --prefix 指定安装目录
+install(TARGETS norflash norflash_spidev
+        ARCHIVE DESTINATION lib)
+install(TARGETS norflash_cli
+        RUNTIME DESTINATION bin)
+install(DIRECTORY include/ DESTINATION include)                 # include/norflash/*.h
+install(FILES backend/spidev/spidev_backend.h
+        DESTINATION include/backend/spidev)
+
 # //////TEST////////////////////////////////////////////////////////////////////
 if(BUILD_TESTS)
     foreach(TEST_SOURCE ${norflash_TESTS})

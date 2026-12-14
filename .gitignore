@@ -8,3 +8,6 @@ refer/*.pdf
 refer/*.PDF
 build.sh
 compile_commands.json
+out/
+Cinstall/
+install.sh

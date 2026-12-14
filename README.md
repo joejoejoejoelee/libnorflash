@@ -21,8 +21,10 @@ cmake -B build && cmake --build build
 
 ### 交叉编译
  ```bash
-   cmake -B build-arm -DCMAKE_TOOLCHAIN_FILE=toolchains/xxx-xxx.cmake -DBUILD_TESTING=OFF
+   cmake -B build-arm -DCMAKE_TOOLCHAIN_FILE=toolchains/xxx-xxx.cmake -DBUILD_TESTS=OFF
    cmake --build build-arm
+   // install
+   cmake --install build-arm --prefix "$(pwd)/Cinstall"
  ```
 
 ## 使用示例
