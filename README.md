@@ -6,22 +6,26 @@ libnorflash是一个用于检测、读取、写入、擦除nor flash芯片的实
    - 无 SFDP 芯片的 legacy 表兜底
    - 硬件无关的 SpiBackend 抽象（Linux spidev / mock）
    - 读/写/擦/校验 + 完整错误处理（超时/失败标志/掉电可发现）
+   - 支持根据文件格式（.bit/.bin）解析数据以及dump写 可选编译
 
 ## 快速开始
 
 ### 构建
 ```bash
-cmake -B build && cmake --build build
+cmake -B build
 ```
 
 ### 单元测试
 ```bash
-./build/test_xx
+cmake --build build --target test
 ```
 
 ### 交叉编译
  ```bash
-   cmake -B build-arm -DCMAKE_TOOLCHAIN_FILE=toolchains/xxx-xxx.cmake -DBUILD_TESTS=OFF
+   cmake -B build-arm \
+   -DCMAKE_TOOLCHAIN_FILE=toolchains/xxx-xxx.cmake \
+   -DBUILD_TESTS=OFF \ # 根据需要选择要不要构建
+   -DENABLE_FILEIO=OFF \ # 根据需要选择要不要构建
    cmake --build build-arm
    // install
    cmake --install build-arm --prefix "$(pwd)/Cinstall"
