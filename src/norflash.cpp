@@ -139,21 +139,30 @@ int NorFlash::read(const norflash_chip& chip, uint32_t addr, uint8_t* buf, size_
 
     const opcode_set& op = (chip.addr_bytes == 4) ? chip.op4 : chip.op3;
 
-    std::vector<uint8_t> tx(1 + chip.addr_bytes + len, 0xFF);  // [opcode][地址][0xFF × len]  —— 0xFF 是 dummy，用来把数据时钟出来
-    std::vector<uint8_t> rx(1 + chip.addr_bytes + len);
+    size_t max_payload = backend_.max_transfer_size() - 1 - chip.addr_bytes;
+    if (max_payload == 0) return NOR_ERR_INVAL;
 
-    tx[0] = op.read;
-    for (int i = 0; i < chip.addr_bytes; ++i) {
-        tx[1 + i] = (addr >> (8 * (chip.addr_bytes - 1 - i))) & 0xFF;
-    }
+    size_t done = 0;
+    while (done < len) {
+        size_t n = len - done;
+        if (n > max_payload) n = max_payload;
 
-    if (backend_.transfer(tx.data(), rx.data(), tx.size()) != 0) {
-        return NOR_ERR_IO;
-    }
+        std::vector<uint8_t> tx(1 + chip.addr_bytes + n, 0xFF);
+        std::vector<uint8_t> rx(1 + chip.addr_bytes + n);
+        tx[0] = op.read;
+        uint32_t a = addr + (uint32_t)done;                 // ← 每块地址递增
+        for (int i = 0; i < chip.addr_bytes; ++i) {
+            tx[1 + i] = (a >> (8 * (chip.addr_bytes - 1 - i))) & 0xFF;
+        }
 
-    // 数据从 rx 的第 (1 + addr_bytes) 字节开始
-    for (size_t i = 0; i < len; ++i) {
-        buf[i] = rx[1 + chip.addr_bytes + i];
+        if (backend_.transfer(tx.data(), rx.data(), tx.size()) != 0) {
+            return NOR_ERR_IO;
+        }
+
+        for (size_t i = 0; i < n; ++i) {
+            buf[done + i] = rx[1 + chip.addr_bytes + i];
+        }
+        done += n;
     }
     return NOR_OK;
 }

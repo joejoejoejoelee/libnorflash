@@ -35,6 +35,7 @@ namespace norflash {
         int set_cs(bool assert) override { cs_state = assert; return 0; }
         int set_speed(uint32_t hz) override { speed = hz; return 0; }
         int set_mode(E_SPI_MODE mode) override { this->mode = mode; return 0; }
+        size_t max_transfer_size() const override { return (size_t)-1; }
 
         // —— 供测试断言用的记录字段 ——
         std::vector<uint8_t> sfdp_space;
