@@ -2,6 +2,7 @@
 #include "norflash/fileio.h"
 #include <fstream>
 #include <unistd.h>
+#include <iostream>
 
 namespace norflash {
 
@@ -16,30 +17,60 @@ namespace norflash {
             'e': 位流长度
 */
 static int parse_bit_header(const uint8_t* data, size_t size, image_info& info) {
-    if (size < 2) return NOR_ERR_FORMAT;
+    // ① 定位 'a' 键：前导 preamble 长度不固定，扫前 32 字节找 0x61 + 合理长度
+    size_t pos = 0;
+    bool found = false;
+    for (; pos + 3 <= size && pos < 32; ++pos) {
+        if (data[pos] == 'a') {
+            uint16_t l = (uint16_t)((data[pos + 1] << 8) | data[pos + 2]);
+            if (l > 0 && l < 1024) { found = true; break; }   // 设计名长度合理
+        }
+    }
+    if (!found) return NOR_ERR_FORMAT;
 
-    size_t pos = 2;
-    uint16_t hdr_len = (data[0] << 8) | data[1];
-    size_t hdr_end = 2 + hdr_len;
-    if (hdr_end > size) return NOR_ERR_FORMAT;
-
-    while (pos + 3 <= hdr_end)
-    {
+    // ② 逐字段解析
+    while (pos + 3 <= size) {
         uint8_t key = data[pos];
-        uint16_t field_len = (data[pos + 1] << 8) | data[pos + 2];
-        pos += 3;
 
-        if (key == 'e') {                                // 位流长度字段
-            if (pos + 4 > hdr_end) return NOR_ERR_FORMAT;
-            uint32_t bit_len = (uint32_t)((data[pos] << 24) | (data[pos+1] << 16)
-                                    | (data[pos+2] << 8) | data[pos+3]);
-            info.payload_offset = pos + 4;               // 位流数据紧跟其后
+        if (key == 'e') {   // 'e'：key + 4 字节位流长度（无 2 字节长度前缀）
+            if (pos + 5 > size) return NOR_ERR_FORMAT;
+            uint32_t bit_len = (uint32_t)((data[pos + 1] << 24) | (data[pos + 2] << 16) |
+                                            (data[pos + 3] << 8) | data[pos + 4]);
+            info.payload_offset = pos + 5;
             info.payload_length = bit_len;
             return NOR_OK;
         }
-        pos += field_len;                                // 跳过其它字段的数据
+
+        if (key != 'a' && key != 'b' && key != 'c' && key != 'd') return NOR_ERR_FORMAT;
+
+        uint16_t flen = (uint16_t)((data[pos + 1] << 8) | data[pos + 2]);
+        if (pos + 3 + flen > size) return NOR_ERR_FORMAT;
+
+        const char* s = reinterpret_cast<const char*>(data + pos + 3);
+        size_t slen = flen;
+        while (slen > 0 && s[slen - 1] == '\0') --slen;   // 去掉末尾 NUL
+        switch (key) {
+            case 'a': info.design_name.assign(s, slen); break;
+            case 'b': info.part_name.assign(s, slen);  break;
+            case 'c': info.date.assign(s, slen);       break;
+            case 'd': info.time.assign(s, slen);       break;
+            default: break;
+        }
+
+        pos += 3 + flen;
     }
-    return NOR_ERR_FORMAT;                               // 没找到 'e'
+    return NOR_ERR_FORMAT;   // 没找到 'e'
+}
+
+static bool looks_like_raw_bitstream(const std::string& filename) {
+    std::ifstream f(filename.c_str(), std::ios::binary);
+    if (!f.is_open()) return false;
+
+    uint8_t head[2] = {0};
+    f.read(reinterpret_cast<char*>(head), 2);
+    if (f.gcount() < 2) return false;
+
+    return head[0] == 0xFF && head[1] == 0xFF;   // 裸 bitstream 的 preamble
 }
 
 E_Image_Format image_format_from_name(const std::string& filename) {
@@ -55,6 +86,9 @@ E_Image_Format image_format_from_name(const std::string& filename) {
 int image_parse(const std::string& filename, image_info& info) {
     E_Image_Format format = image_format_from_name(filename);
     if (format == E_Image_Format::NOTSUPPORT) return NOR_ERR_FORMAT;
+    if (format == E_Image_Format::BIT && looks_like_raw_bitstream(filename)) {
+        format = E_Image_Format::BIN;
+    }
 
     info.format = format;
     // .bin格式文件 payload=整个文件
@@ -74,16 +108,12 @@ int image_parse(const std::string& filename, image_info& info) {
     std::ifstream f(filename.c_str(), std::ios::binary);
     if (!f.is_open()) return NOR_ERR_IO;
 
-    uint8_t hdr2[2] = {0};
-    f.read(reinterpret_cast<char*>(hdr2), 2);
-    if (f.gcount() != 2) return NOR_ERR_FORMAT;
-    uint16_t hdr_len = (uint16_t)((hdr2[0] << 8) | hdr2[1]);
-
-    std::vector<uint8_t> header(2 + hdr_len);
-    header[0] = hdr2[0];
-    header[1] = hdr2[1];
-    f.read(reinterpret_cast<char*>(header.data() + 2), hdr_len);
-    if (f.gcount() != (std::streamsize)hdr_len) return NOR_ERR_FORMAT;
+    constexpr size_t kHeaderCap = 1024;   // .bit 头通常 < 200 字节，1024 足够
+    std::vector<uint8_t> header(kHeaderCap);
+    f.read(reinterpret_cast<char*>(header.data()), header.size());
+    std::streamsize got = f.gcount();
+    if (got < 2) return NOR_ERR_FORMAT;
+    header.resize((size_t)got);           // 缩到实际读到的字节数
 
     return parse_bit_header(header.data(), header.size(), info);
 }

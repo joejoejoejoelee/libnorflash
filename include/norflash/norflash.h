@@ -1,10 +1,19 @@
 #pragma once
 #include <cstdint>
+#include <functional>
 #include "norflash/norflash_chip.h"
 #include "norflash/spi_backend.h"
 #include "norflash/error.h"
 
 namespace norflash {
+
+    enum class E_Operation {
+        READ,
+        WRITE,
+        ERASE
+    };
+
+    using progress_fn = std::function<void(int opt, uint64_t done, uint64_t total)>; // 进度回调
 
     class NorFlash {
     public:
@@ -17,7 +26,7 @@ namespace norflash {
 
         int read(const norflash_chip& chip, uint32_t addr, uint8_t* buf, size_t len) const ;
 
-        int erase(const norflash_chip& chip, uint32_t addr, size_t len) const ;
+        int erase(const norflash_chip& chip, uint32_t addr, size_t len, progress_fn progress = nullptr) const ;
 
         int read_jedec_id(const norflash_chip& chip, uint32_t& id) const ;
 

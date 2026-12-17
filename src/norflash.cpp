@@ -167,20 +167,35 @@ int NorFlash::read(const norflash_chip& chip, uint32_t addr, uint8_t* buf, size_
     return NOR_OK;
 }
 
-int NorFlash::erase(const norflash_chip& chip, uint32_t addr, size_t len) const {
+int NorFlash::erase(const norflash_chip& chip, uint32_t addr, size_t len, progress_fn progress) const {
     if (addr >= chip.capacity || len > chip.capacity - addr) {
         return NOR_ERR_NOSPC;
     }
 
     const opcode_set& op = (chip.addr_bytes == 4) ? chip.op4 : chip.op3;
 
-    while (len > 0)
+    // 找最小擦除粒度（erase 表里 size_exp 最小的那一项）然后按照它对齐len
+    uint32_t min_erase = 0;
+    for (int i = 0; i < op.num_erase; ++i) {
+        uint32_t s = 1u << op.erase[i].size_exp;
+        if (min_erase == 0 || s < min_erase) min_erase = s;
+    }
+    if (min_erase == 0) return NOR_ERR_INVAL;   // 擦除表为空
+
+    // 对齐：地址向下、末尾向上，让 [start, end) 覆盖 [addr, addr+len)
+    uint64_t start = (uint64_t)addr & ~(uint64_t)(min_erase - 1);       // 向下对齐
+    uint64_t end   = ((uint64_t)addr + len + min_erase - 1) & ~(uint64_t)(min_erase - 1); // 向上取整
+    uint64_t a = start;
+    uint64_t total = end - start;
+
+    uint64_t remaining = total;
+    while (remaining > 0)
     {
         const erase_entry* picked = nullptr;
         for (int i = op.num_erase - 1; i >= 0; --i)
         {
             uint32_t size = 1u << op.erase[i].size_exp;
-            if ((addr % size == 0) && (len >= size)) {
+            if ((a % size == 0) && (remaining >= size)) {
                 picked = &op.erase[i];
                 break;
             }
@@ -195,7 +210,7 @@ int NorFlash::erase(const norflash_chip& chip, uint32_t addr, size_t len) const 
         uint8_t tx[1 + 4];
         tx[0] = picked->cmd;
         for (int i = 0; i < chip.addr_bytes; ++i) {
-            tx[1 + i] = (addr >> (8 * (chip.addr_bytes - 1 - i))) & 0xFF;
+            tx[1 + i] = (a >> (8 * (chip.addr_bytes - 1 - i))) & 0xFF;
         }
         if (backend_.transfer(tx, nullptr, sizeof(tx)) != 0) return NOR_ERR_IO;
 
@@ -204,8 +219,10 @@ int NorFlash::erase(const norflash_chip& chip, uint32_t addr, size_t len) const 
         if (ret != NOR_OK) return ret;
 
         uint32_t size = 1u << picked->size_exp;
-        addr += size;
-        len -= size;
+        a += size;
+        remaining -= size;
+
+        if (progress) progress((int)E_Operation::ERASE, (uint64_t)(a - start), total);
     }
     return NOR_OK;
 }

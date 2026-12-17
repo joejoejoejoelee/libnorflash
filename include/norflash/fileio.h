@@ -16,6 +16,10 @@ struct image_info
     E_Image_Format format;
     uint64_t payload_offset;
     uint64_t payload_length;
+    std::string design_name;   // 'a'
+    std::string part_name;     // 'b'
+    std::string date;          // 'c'
+    std::string time;          // 'd'
 };
 
 /// @brief 判断file格式
